@@ -3,14 +3,14 @@ title: "Argonaute-containing Vesicles Shuttle Small RNAs in Zea mays pollen"
 author: "Johan Zicola"
 date: "`r format(Sys.time())`"
 output:
-  html_notebook:
+  github_document:
     toc: true
   html_document:
     toc: true
     df_print: paged
   pdf_document:
     toc: true
-  github_document:
+  html_notebook:
     toc: true
 documentclass: article
 classoption: a4paper
@@ -10830,6 +10830,8 @@ Overlap tested using Fisher's exact test (alternative=greater)
 Jaccard Index=0.1
 
 ```
+
+
 
 
 #.
