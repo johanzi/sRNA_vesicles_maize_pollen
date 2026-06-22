@@ -1,4 +1,4 @@
-Argonaute-containing Vesicles Shuttle Small RNAs in Zea mays pollen
+Transport vesicles in maize pollen are selectively enriched for regulatory small RNAs
 ================
 Johan Zicola
 2024-11-29 14:48:02
