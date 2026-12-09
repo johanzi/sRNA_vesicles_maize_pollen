@@ -1,7 +1,7 @@
 Argonaute-containing Vesicles Shuttle Small RNAs in Zea mays pollen
 ================
 Johan Zicola
-2026-12-07 08:42:07
+2026-12-09 14:27:07
 
 - [Software dependencies](#software-dependencies)
 - [PATH HPC](#path-hpc)
@@ -15,6 +15,10 @@ Johan Zicola
   - [Merge data](#merge-data)
   - [Mapping without mismatch](#mapping-without-mismatch)
   - [Import read count in R](#import-read-count-in-r)
+    - [List unique sRNAs expressed in at least one
+      replicate](#list-unique-srnas-expressed-in-at-least-one-replicate)
+    - [List unique sRNAs expressed in all
+      replicates](#list-unique-srnas-expressed-in-all-replicates)
     - [PCA small RNA expression (Fig.
       4A)](#pca-small-rna-expression-fig-4a)
     - [Vesicle fractions only (Fig. 4B)](#vesicle-fractions-only-fig-4b)
@@ -244,24 +248,17 @@ Johan Zicola
     - [Number sequence per family](#number-sequence-per-family)
     - [RPM per TE family](#rpm-per-te-family)
 - [TraPR pollen](#trapr-pollen)
+  - [Data](#data)
   - [Trimming](#trimming-5)
   - [Mapping](#mapping-4)
-    - [3p mismatches](#3p-mismatches)
-  - [Format](#format)
-  - [Merge with previous sRNA data](#merge-with-previous-srna-data)
-  - [PCA small RNA expression (Fig.
-    4A)](#pca-small-rna-expression-fig-4a-1)
-  - [RPM analysis](#rpm-analysis)
-    - [sRNA expression overview](#srna-expression-overview)
-    - [Sequence diversity](#sequence-diversity-2)
-  - [UNITAS](#unitas)
-    - [R plotting](#r-plotting-1)
-  - [Check for miRNAs](#check-for-mirnas)
-  - [Intersect with Trizol data](#intersect-with-trizol-data)
-    - [Nucleotide composition](#nucleotide-composition-1)
-  - [Notes](#notes)
-  - [Authors](#authors)
-  - [License](#license)
+  - [3’ end non-templated nucleotide](#3-end-non-templated-nucleotide)
+    - [Size distribition](#size-distribition)
+  - [5’ end nucleotide frequency](#5-end-nucleotide-frequency-1)
+  - [Filter reads found in TraPR and
+    vesicles](#filter-reads-found-in-trapr-and-vesicles)
+- [Notes](#notes)
+- [Authors](#authors)
+- [License](#license)
 
 Scripts related to the paper “RNA on the Move: Argonaute-containing
 Vesicles Shuttle Small RNAs in Zea mays pollen”.
@@ -397,7 +394,7 @@ plot_nucleotide_composition <- function(seq_list, title="Nucleotide Composition 
     )
 }
 
-plot_sequence_end_frequency_summary <- function(samples, size=24, end=c("5p","3p")) {
+plot_sequence_end_frequency_summary <- function(samples, size=24, end=c("5p","3p"), sample_ordering=T, return_data=F){
 
   library(dplyr)
   library(ggplot2)
@@ -456,28 +453,35 @@ plot_sequence_end_frequency_summary <- function(samples, size=24, end=c("5p","3p
     mutate(Frequency = n / sum(n) * 100) %>%
     ungroup()
   
-  freq <- reorder_samples(freq)  
-
-  # Plot
-  ggplot(freq, aes(x = tissue, y = Frequency, fill = Nucleotide)) +
-    geom_col(position = "stack", width = 0.8) +
-    scale_fill_manual(values = c(
-      A = "#4daf4a",
-      C = "#377eb8",
-      G = "black",
-      U = "#e41a1c"
-    )) +
-    labs(
-      title = title,
-      x = "Sample",
-      y = ylabel,
-      fill = "Nucleotide"
-    ) +
-    theme_classic() +
-    theme(
-      axis.text.x = element_text(angle = 45, hjust = 1),
-      plot.title = element_text(hjust = 0.5)
-    )
+  if(sample_ordering==T){
+    freq <- reorder_samples(freq)  
+  }
+  
+  # Return data or Plot
+  
+  if(return_data==T){
+    return(freq)
+  } else {
+    ggplot(freq, aes(x = tissue, y = Frequency, fill = Nucleotide)) +
+      geom_col(position = "stack", width = 0.8) +
+      scale_fill_manual(values = c(
+        A = "#4daf4a",
+        C = "#377eb8",
+        G = "black",
+        U = "#e41a1c"
+      )) +
+      labs(
+        title = title,
+        x = "Sample",
+        y = ylabel,
+        fill = "Nucleotide"
+      ) +
+      theme_classic() +
+      theme(
+        axis.text.x = element_text(angle = 45, hjust = 1),
+        plot.title = element_text(hjust = 0.5)
+      )
+   }
 }
 
 reorder_samples <- function(df){
@@ -647,7 +651,7 @@ All data can be download on NCBI (PRJNA1077103)
 | SRR28009041 | 87SC_BS          | PBAT BS-seq    |
 | SRR28009041 | 87SC_BS          | PBAT BS-seq    |
 | SRR28009042 | pollen_degradome | Degradome      |
-| SRRXXXXXXXX | pollen_TraPR     | sRNA-seq TraPR |
+| SRR42099912 | pollen_TraPR     | sRNA-seq TraPR |
 
 Download the raw fastq files using
 [sra-tools](https://github.com/ncbi/sra-tools/wiki) (see tutorial in
@@ -686,8 +690,6 @@ cd ViennaRNA-2.7.1
 ./configure --prefix=/user/zicola/u14929/bin/ViennaRNA
 make install
 ```
-
-1.  
 
 # sRNA analysis
 
@@ -936,7 +938,7 @@ wc -l merged_dataset.mapped_v0.csv
 cat header.csv merged_dataset.mapped_v0.csv > cts_mapped_v0_with_header.txt
 ```
 
-We end up with 4.1 M sRNAs mapped without mismatches.
+We end up with 4116474 sRNAs mapped without mismatches.
 
 ## Import read count in R
 
@@ -985,9 +987,76 @@ coldata[,col_names] <- lapply(coldata[,col_names] , factor)
 all(colnames(cts) == coldata$sample)
 ```
 
+### List unique sRNAs expressed in at least one replicate
+
+Get a list of sequences expressed in each sample type
+
+``` r
+cts <- readRDS("data/cts.Rds")
+
+# Retrieve sRNAs expressed in each sample
+F5 <- rownames(cts[, 1:3][rowSums(cts[, 1:3]) > 0, ])
+F6 <- rownames(cts[, 4:6][rowSums(cts[, 4:6]) > 0, ])
+F7 <- rownames(cts[, 7:9][rowSums(cts[, 7:9]) > 0, ])
+F8 <- rownames(cts[, 10:12][rowSums(cts[, 10:12]) > 0, ])
+F9 <- rownames(cts[, 13:15][rowSums(cts[, 13:15]) > 0, ])
+SC <- rownames(cts[, 13:15][rowSums(cts[, 16:18]) > 0, ])
+pollen <- rownames(cts[, 13:15][rowSums(cts[, 19:21]) > 0, ])
+
+samples <- list(
+  pollen = pollen,
+  SC = SC,
+  F5 = F5,
+  F6 = F6,
+  F7 = F7,
+  F8 = F8,
+  F9 = F9
+)
+
+saveRDS(samples, "data/list_unique_sRNAs_at_least_1_rep.Rds")
+```
+
+### List unique sRNAs expressed in all replicates
+
+``` r
+F5 <- rownames(cts[, 1:3][rowSums(cts[, 1:3] > 0) == 3, ])
+F6 <- rownames(cts[, 4:6][rowSums(cts[, 4:6] > 0) == 3, ])
+F7 <- rownames(cts[, 7:9][rowSums(cts[, 7:9] > 0) == 3, ])
+F8 <- rownames(cts[, 10:12][rowSums(cts[, 10:12] > 0) == 3, ])
+F9 <- rownames(cts[, 13:15][rowSums(cts[, 13:15] > 0) == 3, ])
+SC <- rownames(cts[, 16:18][rowSums(cts[, 16:18] > 0) == 3, ])
+pollen <- rownames(cts[, 19:21][rowSums(cts[, 19:21] > 0) == 3, ])
+
+
+samples <- list(
+  pollen = pollen,
+  SC = SC,
+  F5 = F5,
+  F6 = F6,
+  F7 = F7,
+  F8 = F8,
+  F9 = F9
+)
+
+saveRDS(samples, "data/list_unique_sRNAs_all_3_rep.Rds")
+```
+
 ### PCA small RNA expression (Fig. 4A)
 
 ``` r
+cts <- readRDS("data/cts.Rds")
+
+# Upload the coldata file
+coldata <- read.table("data/coldata.txt", header=T)
+
+# Convert the variables into factors
+col_names <- names(coldata)
+coldata[,col_names] <- lapply(coldata[,col_names] , factor)
+
+### Check that sample names match in both files
+all(colnames(cts) == coldata$sample)
+
+
 # Create a DESeqDataSet object
 dds <- DESeqDataSetFromMatrix(countData = cts,
                               colData = coldata,
@@ -1021,7 +1090,7 @@ p <- ggplot(pcaData, aes(PC1, PC2, color=tissue)) +
 p + geom_point(size = 3)
 ```
 
-![](images/PCA_sRNA.png)
+![](images/img_8.png)
 
 ### Vesicle fractions only (Fig. 4B)
 
@@ -1215,41 +1284,38 @@ siRNAs with specific 5’ end nucleotide, especially adenine. Compare the
 profile of the 5’ end nucleotides across samples.
 
 ``` r
-cts <- readRDS("data/cts.Rds")
+list_unique_sRNAs_at_least_1_rep <- readRDS("data/list_unique_sRNAs_at_least_1_rep.Rds")
 
-# Retrieve sRNAs expressed in each sample
-F5 <- rownames(cts[, 1:3][rowSums(cts[, 1:3]) > 0, ])
-F6 <- rownames(cts[, 4:6][rowSums(cts[, 4:6]) > 0, ])
-F7 <- rownames(cts[, 7:9][rowSums(cts[, 7:9]) > 0, ])
-F8 <- rownames(cts[, 10:12][rowSums(cts[, 10:12]) > 0, ])
-F9 <- rownames(cts[, 13:15][rowSums(cts[, 13:15]) > 0, ])
-SC <- rownames(cts[, 13:15][rowSums(cts[, 16:18]) > 0, ])
-pollen <- rownames(cts[, 13:15][rowSums(cts[, 19:21]) > 0, ])
-
-samples <- list(
-  pollen = pollen,
-  SC = SC,
-  F5 = F5,
-  F6 = F6,
-  F7 = F7,
-  F8 = F8,
-  F9 = F9
-)
-
-plot_sequence_end_frequency_summary(samples, end = "5p", size=21)
-plot_sequence_end_frequency_summary(samples, end = "5p", size=22)
-plot_sequence_end_frequency_summary(samples, end = "5p", size=23)
-plot_sequence_end_frequency_summary(samples, end = "5p", size=24)
+plot_sequence_end_frequency_summary(list_unique_sRNAs_at_least_1_rep, end = "5p", size=21)
+plot_sequence_end_frequency_summary(list_unique_sRNAs_at_least_1_rep, end = "5p", size=22)
+plot_sequence_end_frequency_summary(list_unique_sRNAs_at_least_1_rep, end = "5p", size=23)
+plot_sequence_end_frequency_summary(list_unique_sRNAs_at_least_1_rep, end = "5p", size=24)
 ```
 
 ![](images/5p_21_24nt_sRNAs.png)
 
 We clearly see a bias for A, especially for pollen, F5, and F6.
 
+``` r
+freq <- plot_sequence_end_frequency_summary(list_unique_sRNAs_at_least_1_rep, end = "5p", size=24, return_data = T)
+
+freq %>% filter(Nucleotide=="A") %>% pander::pander(style = 'rmarkdown')
+```
+
+| tissue | Nucleotide |   n    | Frequency |
+|:------:|:----------:|:------:|:---------:|
+|   F5   |     A      | 239815 |   65.54   |
+|   F6   |     A      | 81258  |   60.96   |
+|   F7   |     A      | 36667  |   43.74   |
+|   F8   |     A      | 21733  |   37.65   |
+|   F9   |     A      | 10489  |   38.76   |
+|   SC   |     A      | 22082  |   50.2    |
+| pollen |     A      | 463436 |   61.76   |
+
 ## 3’ non-templated nucleotide
 
 We found that the mapping rate of collapsed data was low (between 46 and
-77%), and we know that 3’ ligation bias can yield to a higher amoung of
+77%), and we know that 3’ ligation bias can yield to a higher among of
 cloned sRNAs that do not contain 2’MeO and are potentially modified with
 a non-templated 3’ end (adenylation and uridylation are the most studied
 post-transcriptional 3’ end modifications in plant sRNAs). We therefore
@@ -1496,27 +1562,28 @@ bash ~/SCRIPTS/diverse/3p_mismatch_identification/summary_3p_end.sh $ref $bam
 ``` bash
 
 # Check number of reads with mismatches
-wc -l *tsv | sort -f
-    6557 F9_rep3.tsv
-    9511 F9_rep2.tsv
-   10561 F8_rep2.tsv
-   12604 F9_rep1.tsv
-   12851 F8_rep1.tsv
+wc -l *tsv
+   24682 F5_rep1.tsv
+   43149 F5_rep2.tsv
+   19483 F5_rep3.tsv
+   16517 F6_rep1.tsv
    12989 F6_rep2.tsv
-   13288 F7_rep3.tsv
-   13304 F8_rep3.tsv
+   18772 F6_rep3.tsv
    15661 F7_rep1.tsv
    16312 F7_rep2.tsv
-   16517 F6_rep1.tsv
-   18772 F6_rep3.tsv
-   19483 F5_rep3.tsv
+   13288 F7_rep3.tsv
+   12851 F8_rep1.tsv
+   10561 F8_rep2.tsv
+   13304 F8_rep3.tsv
+   12604 F9_rep1.tsv
+    9511 F9_rep2.tsv
+    6557 F9_rep3.tsv
    23676 SC_rep1.tsv
-   24682 F5_rep1.tsv
-   27873 SC_rep3.tsv
    42468 SC_rep2.tsv
-   43149 F5_rep2.tsv
+   27873 SC_rep3.tsv
    48244 pollen_rep1.tsv
    49713 pollen_rep2.tsv
+   66841 pollen_rep3.tsv
 ```
 
 In this table is gathered the statistics of the mapping efficiency using
@@ -1548,6 +1615,31 @@ reads from All reads (second column).
 | SC_rep1 | 247,656 | 130,461 (53%) | 200,392 (81%) | 23,676 (10%) |
 | SC_rep2 | 376,951 | 181,134 (48%) | 302,419 (80%) | 42,468 (11%) |
 | SC_rep3 | 242,519 | 111,356 (46%) | 190,282 (78%) | 27,873 (11%) |
+
+``` r
+df <- data.frame(
+  sample = c("F5_rep1", "F5_rep2", "F5_rep3", "F6_rep1", "F6_rep2", "F6_rep3", "F7_rep1", "F7_rep2", "F7_rep3", "F8_rep1", "F8_rep2", "F8_rep3", "F9_rep1", "F9_rep2", "F9_rep3", "pollen_rep1", "pollen_rep2", "pollen_rep3", "SC_rep1", "SC_rep2", "SC_rep3"),
+  tissue = c("F5", "F5", "F5", "F6", "F6", "F6", "F7", "F7", "F7", "F8", "F8", "F8", "F9", "F9", "F9", "pollen", "pollen", "pollen", "SC", "SC", "SC"),
+  fraction_nontemplated = c(0.04, 0.04, 0.05, 0.04, 0.03, 0.04, 0.04, 0.04, 0.05, 0.04, 0.05, 0.04, 0.04, 0.05, 0.05, 0.07, 0.07, 0.06, 0.12, 0.14, 0.15)
+, stringsAsFactors = FALSE)
+
+df <- reorder_samples(df)
+
+ggplot(df, aes(x=tissue, y=fraction_nontemplated)) + 
+  stat_summary(fun.y=mean, geom="bar", position="dodge") + 
+  stat_summary(fun.data = mean_se, geom="errorbar", position="dodge") + 
+  geom_jitter(aes(x=tissue), shape=19) + 
+  scale_y_continuous(labels=scales::percent) + 
+  theme_light() + 
+  ggtitle("% of sRNAs with 3' non-templated ends") +
+ylab("% of sRNAs with 3' non-templated ends") + 
+  theme(axis.text.x = element_text(color="black"), 
+    axis.text.y = element_text(color="black"),
+    axis.ticks = element_line(color = "black")) + 
+    theme(plot.title = element_text(hjust = 0.5))
+```
+
+![](images/img_2.png)
 
 Do the analysis on merged sequences:
 
@@ -1616,7 +1708,7 @@ cat header.csv merged_dataset.mapped_v2.csv > cts_mapped_v2_with_header.txt
 #### All templated
 
 ``` r
-cts <- read.table("data/cts_mapped_v0_with_header.txt", header=TRUE, row.names=1, check.names = FALSE)
+cts <- readRDS("data/cts.Rds")
 
 # Retrieve sRNAs expressed in each sample
 F5 <- rownames(cts[, 1:3][rowSums(cts[, 1:3]) > 0, ])
@@ -1685,6 +1777,17 @@ Run UNITAS on all 4M sRNAs found across libraries
 
 Install UNITAS v1.9.1 from GitHub (<https://github.com/d-gebert/unitas>)
 
+NB: rRNA annotation downloading was stopped version 1.9.0 and the server
+from which the annotation files were downloaded is no longer available
+(www.smallrnagroup.uni-mainz.de/data/UNITAS/SILVA_rRNA/). The sequences
+there were originally obtained from the <https://www.arb-silva.de/>
+website.
+
+For replicability, I provided the two fasta files `SILVA_rRNA.LSU` and
+`SILVA_rRNA.SSU` downloaded when the server was still running and put
+them in `annotations/unitas_database`. The two files should be copied
+into the folder `UNITAS_refdump_zea_mays` once created (see code below).
+
 ``` bash
 chmod +x unitas_1.9.1.pl
 
@@ -1695,6 +1798,10 @@ perldoc -l LWP::Protocol::https
 
 # Get maize database
 perl unitas_1.9.1.pl -refdump -species Zea_mays
+
+# Copy the rRNA annotation in freshly created UNITAS_refdump_zea_mays folder
+cp path/to/annotations/unitas_database/SILVA_rRNA.LSU UNITAS_refdump_zea_mays
+cp path/to/annotations/unitas_database/SILVA_rRNA.SSU UNITAS_refdump_zea_mays
 ```
 
 ### Get TE annotation
@@ -2472,8 +2579,6 @@ list_unique_sRNAs_pollen <- lapply(list_unique_sRNAs, function(x) x[x %in% list_
 saveRDS(list_unique_sRNAs_pollen, "data/list_unique_sRNAs_18_37nt_pollen_wo_rRFs_tRFs.Rds")
 ```
 
-1.  
-
 # Genes analysis
 
 Retrieve sRNAs mapping to genes and identify on which genes they map.
@@ -2988,8 +3093,6 @@ df_ego_analysis_significant %>% arrange(qvalue) %>% filter(ontology=="CC") %>%
   scale_color_viridis()
 ```
 
-1.  
-
 # miRNA analysis
 
 I notice that some miRNA such as miR2275c-5p is not matching between
@@ -3070,7 +3173,7 @@ ggplot(aes(x = tissue, y = RPM_mean, fill = miR_family)) +
   scale_y_continuous(labels = scales::comma_format())
 ```
 
-![](images/RPM_miRNA_family.png)
+![](images/img_10.png)
 
 Get a summary of RPM per tissue and miRNA
 
@@ -3092,8 +3195,6 @@ length(unique(df_miRNA$miR_family))
 
 make_fasta(as.vector(unique(df_miRNA$sequence)), path_output = "data/miRNA_present.fa")
 ```
-
-1.  
 
 # Pollen degradome analysis
 
@@ -4315,8 +4416,6 @@ ggplot(df_RPM_long_tRF_per_type_mean, aes(x = tRNA, y = RPM_mean, fill = tissue)
   scale_y_continuous(labels = scales::comma_format())
 ```
 
-1.  
-
 # DNA methylation analysis
 
 ## Data PBAT sperm cell Scholten
@@ -5266,8 +5365,6 @@ count_C         global  19366
 mean_mC         global  0.0474
 ```
 
-1.  
-
 ## Data EM-seq Gent 2022
 
 Data from [Gent et al.,
@@ -5796,8 +5893,6 @@ Conversion efficiency (1-mean_mC):
 - SRR22950187 = 99.31%
 - SRR22950188 = 99.23%
 - SRR22950189 = 99.54%
-
-1.  
 
 ## Data EM-seq Zeng 2024
 
@@ -6389,8 +6484,6 @@ SRR29434326 still has 11,6% methylated Cs, which is indicative of
 incomplete conversion or something weird happening in plastid. I can’t
 use this sample for the analysis.
 
-1.  
-
 ## Summary DNA methylation data all projects
 
 `-c COVERAGE           The minimum coverage for site selection [Default: 10]`.
@@ -6452,8 +6545,6 @@ Values of replicates are close. SC_Zeng differs from our SC data for mCG
 high methylation at plastid, the higher methylation level is probably
 due to partial enzymatic conversions of umethylated cytosines into
 thymines.
-
-1.  
 
 ## Methylation at genes mapped by sRNAs that are in vesicle-SC intersect vs these that are not in the intersect
 
@@ -7104,8 +7195,6 @@ summary(model)
     AIC: NA
 
     Number of Fisher Scoring iterations: 3
-
-1.  
 
 # MPG analysis
 
@@ -7828,7 +7917,7 @@ ggplot(aes(x = tissue, y = RPM_mean, fill = tissue)) +
   scale_y_continuous(labels = scales::comma_format())
 ```
 
-![](images/RPM_MPGs_wo_pollen_24nt.png) \#.
+![](images/RPM_MPGs_wo_pollen_24nt.png)
 
 ## Metagene expression profile
 
@@ -8559,8 +8648,6 @@ summary(model)
 
     Number of Fisher Scoring iterations: 3
 
-1.  
-
 # Analysis 24-PHAS loci
 
 24-nt phasiRNAs are known to be produced in maize reproductive tissues
@@ -9006,8 +9093,6 @@ nb_total <- lapply(list_unique_sRNAs_24nt, length)
 
            F5        F6        F7        F8        F9        SC    pollen 
     0.8977897 1.3094780 1.6734371 2.0254707 2.4376491 2.3325924 0.7749703 
-
-1.  
 
 # Analysis 21-PHAS loci
 
@@ -9617,8 +9702,6 @@ DEG_warman_AGPv4_subset <-  DEG_warman_AGPv4 %>% filter(gene %in% genes_degradom
 
 Zm00001d044620 (Zm00001eb223980) more expressed in SC than in pollen
 
-1.  
-
 # TE analysis
 
 ## Mapping
@@ -10192,8 +10275,6 @@ ggplot(aes(x = TE_family, y = RPM_mean, fill = tissue)) +
 
 ![](images/RPM_24nt_per_TE_family.png)
 
-1.  
-
 # TraPR pollen
 
 Mature B73 pollen was collected, put flash-frozen in liquid nitrogen and
@@ -10211,16 +10292,24 @@ reagent volumes. 15 cycles of PCR amplification were used for library
 amplification and the library was sequenced on the MGISEQ-2000 (BGI) in
 single-end 50 bp mode.
 
+## Data
+
+TraPR sRNA-seq library from mature pollen was made with the NEBNext
+small RNA kit (cat. No. E7300, NEB) to allow isolating sRNAs loaded in
+the RISC, so potentially more likely to be involved in TGS or PTGS.
+
+![](images/library_structure_TraPR.png)
+
 15M reads obtained (SE50).
 
 ``` bash
 
 cd /mnt/ceph-hdd/workspaces/ws/scc_uanp_scholten/u14929-pollen_project/pollen_vesicles/data/sRNA/TraPR_pollen
 
-cp /mnt/ceph-hdd/projects/scc_uanp_scholten/data/ngs_data/BGI_data/F24A910000280_LIBdyjmR_sRNA_maize/pollen_TraPR/pollen_TraPR_L1_1.fq.gz pollen_TraPR.fq.gz
+# cp /mnt/ceph-hdd/projects/scc_uanp_scholten/data/ngs_data/BGI_data/F24A910000280_LIBdyjmR_sRNA_maize/pollen_TraPR/pollen_TraPR_L1_1.fq.gz pollen_TraPR.fq.gz
 
+# Raw data statistics
 seqkit stats pollen_TraPR.fq.gz
-
 file                                                                                                                                    format  type    num_seqs      sum_len  min_len  avg_len  max_len
 pollen_TraPR.fq.gz  FASTQ   DNA   15,682,081  784,104,050       50       50       50
 ```
@@ -10250,32 +10339,39 @@ $app_shortcut cutadapt -j 0 -a agatcggaagagcacacgtct --discard-untrimmed pollen_
 
 module load gcc/14.2.0 samtools/1.21 bowtie/1.3.1
 
+# Collapse data
+seqkit fq2fa pollen_TraPR.trimmed.fq > pollen_TraPR.trimmed.fa
+~/bin/fastx_toolkit/fastx_collapser -i pollen_TraPR.trimmed.fa -o collapsed/pollen_TraPR.trimmed.collapsed.fa
+
+# Mapping
 index="/mnt/ceph-hdd/projects/scc_uanp_scholten/data/databases/genomes/B73_NAM5/bowtie_index/index_Zm_B73_NAM5"
 
-srun -p scc-cpu -c 8 bowtie -S -v 0 -x $index --threads 8 -q pollen_TraPR.trimmed.fq | \
-  samtools sort | samtools view -b -o mapped/pollen_TraPR.bam -
+srun -p scc-cpu -c 8 bowtie -S -v 0 -x $index --threads 8 -f pollen_TraPR.trimmed.collapsed.fa | \
+  samtools sort | samtools view -b -o mapped/pollen_TraPR.v0.bam -
 
-# reads processed: 14968018
-# reads with at least one alignment: 10138627 (67.74%)
-# reads that failed to align: 4829391 (32.26%)
+# reads processed: 5418796
+# reads with at least one alignment: 2998719 (55.34%)
+# reads that failed to align: 2420077 (44.66%)
 
 # Map allowing two mismatches
-srun -p scc-cpu -c 8 bowtie -S -v 2 -x $index --threads 8 -q pollen_TraPR.trimmed.fq.gz | \
+srun -p scc-cpu -c 8 bowtie -S -v 2 -x $index --threads 8 -f pollen_TraPR.trimmed.collapsed.fa | \
   samtools sort | samtools view -b -o mapped/pollen_TraPR.v2.bam -
 
-# reads processed: 14960526
-# reads with at least one alignment: 14775460 (98.76%)
-# reads that failed to align: 185066 (1.24%)
-Reported 14775460 alignments
-
+# reads processed: 5418796
+# reads with at least one alignment: 5279210 (97.42%)
+# reads that failed to align: 139586 (2.58%)
 
 # Convert mapped reads to fasta
 #samtools fasta -F 4 mapped/pollen_TraPR.bam > mapped/fasta/pollen_TraPR.fa
 ```
 
-### 3p mismatches
+We have a mapping rate of 55% without mismatch and 97% when allowing two
+mismatches.
+
+## 3’ end non-templated nucleotide
 
 ``` bash
+
 cd /mnt/ceph-hdd/workspaces/ws/scc_uanp_scholten/u14929-pollen_project/pollen_vesicles/data/sRNA/TraPR_pollen/
 
 ref="/mnt/ceph-hdd/projects/scc_uanp_scholten/data/databases/genomes/B73_NAM5/bowtie_index/index_Zm_B73_NAM5.fa"
@@ -10283,731 +10379,246 @@ ref="/mnt/ceph-hdd/projects/scc_uanp_scholten/data/databases/genomes/B73_NAM5/bo
 srun -p scc-cpu bash /user/zicola/u14929/SCRIPTS/diverse/3p_mismatch_identification/summary_3p_end.sh $ref pollen_TraPR.v2.bam 
 
 wc -l pollen_TraPR.tsv
-3614512 pollen_TraPR.tsv
-
-3614512/14775460
-[1] 0.2446294
+1565530 pollen_TraPR.tsv
 ```
 
 About 25% of the non-collapsed mapped reads have a non-templated 3’ end.
 
-``` bash
-
-module load gcc/14.2.0 samtools/1.21 bowtie/1.3.1
-
-index="/mnt/ceph-hdd/projects/scc_uanp_scholten/data/databases/genomes/B73_NAM5/bowtie_index/index_Zm_B73_NAM5"
-
-srun -p scc-cpu -c 8 bowtie -S -v 2 -x $index --threads 8 -q pollen_TraPR.trimmed.fq | \
-  samtools sort | samtools view -b -o mapped/pollen_TraPR.v2.bam -
-```
-
-Do on collapsed data
+Retrieve reads with 3’ non-templated ends.
 
 ``` bash
 
-module load gcc/14.2.0 samtools/1.21 bowtie/1.3.1
+cut -f1 pollen_TraPR.tsv | grep -v "read_id" > seqid_nontemplated.txt
 
-index="/mnt/ceph-hdd/projects/scc_uanp_scholten/data/databases/genomes/B73_NAM5/bowtie_index/index_Zm_B73_NAM5"
+seqkit grep -n -f mapped/seqid_nontemplated.txt pollen_TraPR.trimmed.collapsed.fa > pollen_TraPR.trimmed.collapsed.nontemplated.fa
 
-srun -p scc-cpu -c 8 bowtie -S -v 2 -x $index --threads 8 -f pollen_TraPR.trimmed.collapsed.fa | \
-  samtools sort | samtools view -b -o mapped/pollen_TraPR.bam -
+seqkit stats pollen_TraPR.trimmed.collapsed.nontemplated.fa
+file                                            format  type   num_seqs     sum_len  min_len  avg_len  max_len
+pollen_TraPR.trimmed.collapsed.nontemplated.fa  FASTA   DNA   1,565,529  36,139,067       18     23.1       3
 
-# reads processed: 5418796
-# reads with at least one alignment: 5279210 (97.42%)
-# reads that failed to align: 139586 (2.58%)
-
-# 3p call
-cd mapped
-
-module purge
-module load gcc miniforge3
-
-ref="/mnt/ceph-hdd/projects/scc_uanp_scholten/data/databases/genomes/B73_NAM5/bowtie_index/index_Zm_B73_NAM5.fa"
-
-srun -p scc-cpu bash /user/zicola/u14929/SCRIPTS/diverse/3p_mismatch_identification/summary_3p_end.sh $ref pollen_TraPR.bam 
-
-wc -l 
-wc -l pollen_TraPR.tsv
-1565530 pollen_TraPR.tsv
-
-
-1565530/5279210
-0.2965463
+grep -v ">" pollen_TraPR.trimmed.collapsed.nontemplated.fa > pollen_TraPR.trimmed.collapsed.nontemplated.txt
 ```
 
-About 29% of the collapsed mapped reads have a non-templated 3’ end.
+Get also sequences from templated sRNAs (no mismatch) and all mapped
+sRNAs with 2 mismatches allowed
 
 ``` bash
 
-seqkit seq -m 18 -M 37 pollen_TraPR.trimmed.fq > pollen_TraPR.trimmed.18-37nt.fq
-file                             format  type    num_seqs      sum_len  min_len  avg_len  max_len
-pollen_TraPR.trimmed.18-37nt.fq  FASTQ   DNA   14,960,526  347,061,044       18     23.2       37
+# Templated sRNAs (no mismatches)
+samtools view -b -F 4 pollen_TraPR.v0.bam | samtools fasta - > pollen_TraPR.v0.fa
+[M::bam2fq_mainloop] discarded 0 singletons
+[M::bam2fq_mainloop] processed 2998719 reads
+
+grep -v ">" pollen_TraPR.v0.fa > pollen_TraPR.v0.txt
 
 
-bowtie -S -v 0 -x $index --threads 8 -q pollen_TraPR.trimmed.18-37nt.fq | \
-  samtools sort | samtools view -b -o mapped/pollen_TraPR_18_37nt_v0.bam -
+# sRNAs mapping with 2 mismatches allowed
+samtools view -b -F 4 pollen_TraPR.v2.bam | samtools fasta - > pollen_TraPR.v2.fa
+[M::bam2fq_mainloop] discarded 0 singletons
+[M::bam2fq_mainloop] processed 5279210 reads
 
-# reads processed: 14960526
-# reads with at least one alignment: 10134177 (67.74%)
-# reads that failed to align: 4826349 (32.26%)
-
-
-bowtie -S -v 2 -x $index --threads 8 -q pollen_TraPR.trimmed.18-37nt.fq | \
-  samtools sort | samtools view -b -o mapped/pollen_TraPR_18_37nt_v2.bam -
-  
-  # reads processed: 14960526
-# reads with at least one alignment: 14775460 (98.76%)
-# reads that failed to align: 185066 (1.24%)
+grep -v ">" pollen_TraPR.v2.fa > pollen_TraPR.v2.txt
 ```
 
-Mapping on collapsed data
+### Size distribition
 
 ``` r
-seqkit fq2fa pollen_TraPR.trimmed.18-37nt.fq > pollen_TraPR.trimmed.18-37nt.fa
+pollen_TraPR_nontemplated <- read.table("data/trapr_data/pollen_TraPR.trimmed.collapsed.nontemplated.txt", quote="\"", comment.char="")
 
-
-~/bin/fastx_toolkit/fastx_collapser -i pollen_TraPR.trimmed.18-37nt.fa -o pollen_TraPR.trimmed.18-37nt.collapsed.fa
-
-seqkit stats pollen_TraPR.trimmed.18-37nt*fa
-
-file                                       format  type    num_seqs      sum_len  min_len  avg_len  max_len
-pollen_TraPR.trimmed.18-37nt.collapsed.fa  FASTA   DNA    5,418,796  124,635,076       18       23       37
-pollen_TraPR.trimmed.18-37nt.fa            FASTA   DNA   14,960,526  347,061,044       18     23.2       37
-
-
-index="/mnt/ceph-hdd/projects/scc_uanp_scholten/data/databases/genomes/B73_NAM5/bowtie_index/index_Zm_B73_NAM5"
-
-bowtie -S -v 0 -x $index --threads 8 -f pollen_TraPR.trimmed.18-37nt.collapsed.fa > /dev/null
-# reads processed: 5418796
-# reads with at least one alignment: 2998719 (55.34%)
-# reads that failed to align: 2420077 (44.66%)
-
-bowtie -S -v 2 -x $index --threads 8 -f pollen_TraPR.trimmed.18-37nt.collapsed.fa > /dev/null
-# reads processed: 5418796
-# reads with at least one alignment: 5279210 (97.42%)
-# reads that failed to align: 139586 (2.58%)
+pollen_TraPR_templated <- read.table("data/trapr_data/pollen_TraPR.v0.txt", quote="\"", comment.char="")
 ```
 
-``` bash
-
-cd /mnt/ceph-hdd/workspaces/ws/scc_uanp_scholten/u14929-pollen_project/pollen_vesicles/data/sRNA/TraPR_pollen
-
-srun -p scc-cpu --time=02:00:00 --mem=12G --pty -n 1 -c 1 bash
-
-index="/mnt/ceph-hdd/projects/scc_uanp_scholten/data/databases/genomes/B73_NAM5/bowtie_index/index_Zm_B73_NAM5"
-
-module load gcc samtools bowtie
-
-bowtie -S -v 2 -x $index --threads 1 -q pollen_TraPR.trimmed_o5.fq | \
-  samtools sort | samtools view -F 4 -b -o mapped/pollen_TraPR_o5.bam -
-
-# reads processed: 14966408
-# reads with at least one alignment: 14780794 (98.76%)
-# reads that failed to align: 185614 (1.24%)
-
-samtools index mapped/pollen_TraPR_o5.bam
-
-# Compare with mapping rate when -v 0
-bowtie -S -v 0 -x $index --threads 1 -q pollen_TraPR.trimmed_o5.fq | \
-  samtools sort | samtools view -F 4 -b -o mapped/pollen_TraPR_o5_v0.bam -
-
-# reads processed: 14966408
-# reads with at least one alignment: 10137796 (67.74%)
-# reads that failed to align: 4828612 (32.26%)
-```
-
-The mapping rate with 2 mismatches is about 98% but only 68% when
-allowing no mismatches. The value is the same than when trimming with
-only 3 nt adapter sequence and restrict to 18-37-nt analysis
-
-Redo mapping but restrict to 18-37 nt sRNAs to compare
-
-``` bash
-```
-
-## Format
-
-``` bash
-# Collapse fasta files
-for i in *fa; do
-  ~/bin/fastx_toolkit/fastx_collapser -i $i -o collapsed/${i%%.*}.fa &
-done
-
-seqkit stats pollen_TraPR.fa
-file             format  type   num_seqs     sum_len  min_len  avg_len  max_len
-pollen_TraPR.fa  FASTA   DNA   2,998,719  68,805,644       18     22.9       37
-
-# Format and sort data by sequence name
-for i in *.fa; do
-  prefix=$(basename ${i%%.*})
-  awk -v RS='\n>' -v ORS='\n>' -v OFS='' -F'\n' '{$1=$1 "\t"}1' $i | \
-          awk 'BEGIN {FS = "-"}{print $2}' | awk '{print $2"\t"$1}' | \
-          sed '$ d' | sort -k1,1  > formated/${prefix}.txt
-done
-```
-
-## Merge with previous sRNA data
-
-``` bash
-
-
-cd /mnt/ceph-hdd/workspaces/ws/scc_uanp_scholten/u14929-pollen_project/pollen_vesicles/data/sRNA/trimmed_fastq/fasta/mapped/fasta/collapsed/formated/with_TraPR
-
-cp /mnt/ceph-hdd/workspaces/ws/scc_uanp_scholten/u14929-pollen_project/pollen_vesicles/data/sRNA_TraPR/mapped/fasta/collapsed/formated/pollen_TraPR.txt pollen-trapr.txt
-
-
-# Convert underscore in hyphens so they suffix stay in the header
-rename "_" "-" *txt
-
-# specific the absolute path (. for current directory creates a bug). 
-# Don't forget the final slash
-
-# Load java
-module load openjdk/17.0.11_9
-
-directory="/mnt/ceph-hdd/workspaces/ws/scc_uanp_scholten/u14929-pollen_project/pollen_vesicles/data/sRNA/trimmed_fastq/fasta/mapped/fasta/collapsed/formated/with_TraPR/"
-
-java -jar /mnt/ceph-hdd/workspaces/ws/scc_uanp_scholten/u14929-pollen_project/pollen_vesicles/scripts/GenerateDatasetJoinShellScript/dist/GenerateDatasetJoinShellScript.jar \
-    -fileEnding txt -directory $directory
-
-# Remove txt suffix that are added in header of the file
-sed -i 's/\.txt//g' header.csv
-
-bash merge_datasets.sh
-```
-
-``` bash
-
-wc -l merged_dataset.csv
-# 6793132
-
-# I need to remove the name of the first column (sequence)
-sed -i 's/sequence//' header.csv
-
-# Put back underscores in header
-sed -i 's/-/_/g' header.csv
-
-# Add header
-cat header.csv merged_dataset.csv > cts_with_header.txt
-
-# Convert in dos to process in Rstudio in Windows
-unix2dos cts_with_header.txt
-
-mv cts_with_header.txt cts_with_header_with_trapr.txt
-
-cut -d' ' -f1 merged_dataset.csv > all_sRNAs_18_37nt_with_trapr.txt
-
- wc -l all_sRNAs_18_37nt_with_trapr.txt
-6793132 all_sRNAs_18_37nt_with_trapr.txt
-```
+Import in R and plot
 
 ``` r
-all_sRNAs_18_37nt <- read.table("data/all_sRNAs_18_37nt_with_trapr.txt", quote="\"", comment.char="")
+p1 <- plot_sequence_end_frequency_summary(list(A_templated=pollen_TraPR_templated$V1, B_nontemplated=pollen_TraPR_nontemplated$V1), end = "3p", size=21, sample_ordering = F)
 
-make_fasta(vector_sequence = all_sRNAs_18_37nt$V1, path_output = "data/all_sRNAs_18_37nt_with_trapr.fa")
+p2 <- plot_sequence_end_frequency_summary(list(A_templated=pollen_TraPR_templated$V1, B_nontemplated=pollen_TraPR_nontemplated$V1), end = "3p", size=22, sample_ordering = F)
+
+p3 <- plot_sequence_end_frequency_summary(list(A_templated=pollen_TraPR_templated$V1, B_nontemplated=pollen_TraPR_nontemplated$V1), end = "3p", size=23, sample_ordering = F)
+
+p4 <- plot_sequence_end_frequency_summary(list(A_templated=pollen_TraPR_templated$V1, B_nontemplated=pollen_TraPR_nontemplated$V1), end = "3p", size=24, sample_ordering = F)
+                                    
+                            
+(p1 | p2) / (p3 | p4)
 ```
 
-## PCA small RNA expression (Fig. 4A)
+![](images/img_4.png)
+
+## 5’ end nucleotide frequency
 
 ``` r
-# Import the cts matrix (not gene name is now the row name => required)
-cts <- read.table("data/cts_with_header_with_trapr.txt", header=TRUE, row.names=1, check.names = FALSE)
+d1 <- plot_sequence_end_frequency_summary(list(A_templated=pollen_TraPR_templated$V1), end = "5p", size=21, sample_ordering = F)
+d2 <- plot_sequence_end_frequency_summary(list(A_templated=pollen_TraPR_templated$V1), end = "5p", size=22, sample_ordering = F)
+df3 <- plot_sequence_end_frequency_summary(list(A_templated=pollen_TraPR_templated$V1), end = "5p", size=23, sample_ordering = F)
+df4 <- plot_sequence_end_frequency_summary(list(A_templated=pollen_TraPR_templated$V1), end = "5p", size=24, sample_ordering = F)
 
-# Create a more compact R object
-saveRDS(cts,"data/cts_with_trapr.Rds")
-
-cts <- readRDS("data/cts_with_trapr.Rds")
-
-# Upload the coldata file
-coldata <- read.table("data/coldata.txt", header=T)
-
-coldata_new <- rbind(coldata, c("pollen_trapr","pollen_trapr"))
-
-coldata <- coldata_new
-
-# Convert the variables into factors
-col_names <- names(coldata)
-coldata[,col_names] <- lapply(coldata[,col_names] , factor)
-
-### Check that sample names match in both files
-all(colnames(cts) == coldata$sample)
+(p1 | p2) / (p3 | p4)
 ```
+
+![](images/5p_TraPR_pollen_21_24nt_sRNAs.png)
+
+Check if difference in 5’ between templated and non-templated 24-nt
+sRNAs in TraPR pollen data.
 
 ``` r
-# Create a DESeqDataSet object
-dds <- DESeqDataSetFromMatrix(countData = cts,
-                              colData = coldata,
-                              design= ~tissue)
+pollen_TraPR_templated <- read.table("data/trapr_data/pollen_TraPR.v0.txt", quote="\"", comment.char="")
 
-# Variance stabilizing transformation
-vsd <- vst(dds, blind=FALSE)
+pollen_TraPR_nontemplated <- read.table("data/trapr_data/pollen_TraPR.trimmed.collapsed.nontemplated.txt", quote="\"", comment.char="")
 
-# Create PCA
-pcaData <- plotPCA(vsd, intgroup=c("sample", "tissue"), returnData=TRUE)
 
-# Get percentage variation
-percentVar <- round(100 * attr(pcaData, "percentVar"))
+plot_sequence_end_frequency_summary(list(A_templated=pollen_TraPR_templated$V1, B_nontemplated=pollen_TraPR_nontemplated$V1), end = "5p", size=24, sample_ordering = F, return_data = F)
 
-p <- ggplot(pcaData, aes(PC1, PC2, color=tissue)) +  
-  xlab(paste0("PC1: ",percentVar[1],"% variance")) + 
-  ylab(paste0("PC2: ",percentVar[2],"% variance")) +  
-  theme_bw() +  
-  ggtitle("PCA sRNA expression") + 
-  theme(axis.text.x = element_text(color="black"),
-        axis.text.y = element_text(color="black"),
-        axis.ticks = element_line(color = "black")) + 
-  theme(plot.title = element_text(hjust = 0.5))
-
-p + geom_point(size = 3)
+plot_sequence_end_frequency_summary(list(A_templated=pollen_TraPR_templated$V1, B_nontemplated=pollen_TraPR_nontemplated$V1), end = "5p", size=24, sample_ordering = F, return_data = T) %>% pander::pander(style='rmarkdown')
 ```
 
-## RPM analysis
+![](images/img_7.png)
+
+|     tissue     | Nucleotide |    n    | Frequency |
+|:--------------:|:----------:|:-------:|:---------:|
+|  A_templated   |     A      | 1048705 |   67.43   |
+|  A_templated   |     C      | 122836  |   7.899   |
+|  A_templated   |     G      | 191636  |   12.32   |
+|  A_templated   |     U      | 191961  |   12.34   |
+| B_nontemplated |     A      | 585833  |   69.62   |
+| B_nontemplated |     C      |  61631  |   7.324   |
+| B_nontemplated |     G      |  95188  |   11.31   |
+| B_nontemplated |     U      |  98842  |   11.75   |
+
+2% more A in non-templated sRNAs.
+
+## Filter reads found in TraPR and vesicles
+
+Get the percentage of reads found in TraPR for each vesicle fractions
 
 ``` r
-m_cts <- as.matrix(cts)
+cts <- readRDS("data/cts.Rds")
 
-# RPM normalize by dividing each value by the sum of the column and multiply by 1e6
-rpm <- sweep(m_cts, 2, colSums(m_cts),`/`)
-rpm <- rpm * 1e6
+pollen_TraPR_templated <- read.table("data/trapr_data/pollen_TraPR.v0.txt", quote="\"", comment.char="")
 
-# Check, every column should sum to 1e6
-colSums(rpm)
-# 1e6
+list_unique_sRNAs_at_least_1_rep <- readRDS("data/list_unique_sRNAs_at_least_1_rep.Rds")
 
-# Turn into dataframe
-df_RPM <- as.data.frame(rpm)
+# Get the number of match for each sample
 
-# Put seq as variable and add size variable
-df_RPM <- df_RPM %>% rownames_to_column(var="sequence")
-df_RPM$size <- nchar(df_RPM$sequence)
+percent <- lapply(list_unique_sRNAs_at_least_1_rep, function(x) sum(x %in% pollen_TraPR_templated$V1)/length(x))
 
-# Set size and sequence as factor
-df_RPM$size <- as.factor(df_RPM$size)
-df_RPM$sequence <- as.factor(df_RPM$sequence)
+all <- lapply(list_unique_sRNAs_at_least_1_rep, length)
+              
+RISC <- lapply(list_unique_sRNAs_at_least_1_rep, function(x) sum(x %in% pollen_TraPR_templated$V1))
 
-df_RPM <- df_RPM %>% relocate(size, .after=sequence)
+sum(rownames(cts) %in% pollen_TraPR_templated$V1)
+# 322061
 
-saveRDS(df_RPM, "data/df_RPM_with_trapr.Rds")
+df <- data.frame(
+  tissue = names(list_unique_sRNAs_at_least_1_rep),
+  all = unlist(all),
+  RISC = unlist(RISC),
+  percent = unlist(percent),
+  stringsAsFactors = FALSE)
 
-# Turn into a long list
+rownames(df) <- NULL
 
-# Move to long list
-df_RPM_long <- df_RPM %>% gather(sample, RPM, F5_rep1:pollen_trapr)
+df <- reorder_samples(df)
 
-# sample as factor
-df_RPM_long$sample <- as.factor(df_RPM_long$sample)
-
-# Create a factor tissue
-
-tissue <- c(rep("F5",20379396),rep("F6",20379396),rep("F7",20379396),rep("F8",20379396),rep("F9",20379396),rep("SC",20379396),rep("pollen",20379396),rep("pollentrapr",6793132))
-
-df_RPM_long$tissue <- tissue
-df_RPM_long$tissue <- as.factor(df_RPM_long$tissue)
-
-# Save object
-saveRDS(df_RPM_long, "data/df_RPM_long_with_trapr.Rds")
+ggplot(df, aes(x=tissue, y=percent)) + 
+  stat_summary(fun.y=mean, geom="bar", position="dodge") + 
+  scale_y_continuous(labels=scales::percent) + 
+  theme_light() + 
+  ggtitle("% of sRNAs in RISC") +
+  ylab("% of sRNAs in RISC") + 
+  xlab("") +
+  theme(axis.text.x = element_text(color="black"), 
+    axis.text.y = element_text(color="black"),
+    axis.ticks = element_line(color = "black")) + 
+    theme(plot.title = element_text(hjust = 0.5))
 ```
 
-### sRNA expression overview
+![](images/img_3.png)
 
 ``` r
-df_RPM_long <- readRDS("data/df_RPM_long_with_trapr.Rds")
-
-
-long_df_rpm_size <- df_RPM_long %>% group_by(size, sample, tissue) %>% 
-  summarize(RPM=sum(RPM), nb_sequence=n(), .groups='drop') %>% 
-  arrange(RPM)
-
-long_df_rpm_size$tissue <- as.factor(long_df_rpm_size$tissue)
-
-long_df_rpm_size_mean <- long_df_rpm_size %>% group_by(size, tissue) %>% 
-  summarize(RPM_mean=sum(RPM)/n(), ngroup=n(), sd=sd(RPM), .groups='drop')
-
-
-ggplot(long_df_rpm_size_mean, aes(x = size, y = RPM_mean, fill = tissue)) +
-  geom_bar(stat = "identity", position=position_dodge()) +
-  geom_errorbar(aes(ymin = RPM_mean - sd, ymax = RPM_mean + sd),
-    width = .5,
-    position = position_dodge(.9)
-  ) +
-  theme_bw() +
-  ylab("RPM") +
-  xlab("Size in nt") +
-  ggtitle("sRNA expression profile") +
-  theme(axis.text.x = element_text(color = "black"), 
-        axis.text.y = element_text(color = "black"), 
-        axis.ticks = element_line(color = "black")) + 
-  theme(plot.title = element_text(hjust = 0.5)) + 
-  scale_y_continuous(labels = scales::comma_format())
+pander::pander(df, big.mark = ",", decimal.mark = ".", round = 2, style='rmarkdown')
 ```
+
+| tissue |    all    |  RISC   | percent |
+|:------:|:---------:|:-------:|:-------:|
+| pollen | 1,725,261 | 248,580 |  0.14   |
+|   SC   |  316,454  | 28,022  |  0.09   |
+|   F5   | 1,265,734 | 111,099 |  0.09   |
+|   F6   |  709,683  | 55,034  |  0.08   |
+|   F7   |  633,195  | 45,381  |  0.07   |
+|   F8   |  500,679  | 36,082  |  0.07   |
+|   F9   |  294,453  | 21,390  |  0.07   |
+
+Check for the 24-nt subset only
 
 ``` r
-long_df_rpm_size_mean %>% filter(tissue %in% c("pollen","pollentrapr")) %>% ggplot(aes(x = size, y = RPM_mean, fill = tissue)) +
-  geom_bar(stat = "identity", position=position_dodge()) +
-  geom_errorbar(aes(ymin = RPM_mean - sd, ymax = RPM_mean + sd),
-    width = .5,
-    position = position_dodge(.9)
-  ) +
-  theme_bw() +
-  ylab("RPM") +
-  xlab("Size in nt") +
-  ggtitle("sRNA expression profile") +
-  theme(axis.text.x = element_text(color = "black"), 
-        axis.text.y = element_text(color = "black"), 
-        axis.ticks = element_line(color = "black")) + 
-  theme(plot.title = element_text(hjust = 0.5)) + 
-  scale_y_continuous(labels = scales::comma_format())
+pollen_TraPR_templated_24nt <- pollen_TraPR_templated$V1[nchar(pollen_TraPR_templated$V1)==24]
+
+list_unique_sRNAs_at_least_1_rep_24nt <- lapply(list_unique_sRNAs_at_least_1_rep, function(x) x[nchar(x)=="24"])
+
+
+percent <- lapply(list_unique_sRNAs_at_least_1_rep_24nt, function(x) sum(x %in% pollen_TraPR_templated_24nt)/length(x))
+
+all <- lapply(list_unique_sRNAs_at_least_1_rep_24nt, length)
+              
+RISC <- lapply(list_unique_sRNAs_at_least_1_rep_24nt, function(x) sum(x %in% pollen_TraPR_templated_24nt))
+
+sum(rownames(cts) %in% pollen_TraPR_templated_24nt)
+# 322061
+
+df <- data.frame(
+  tissue = names(list_unique_sRNAs_at_least_1_rep_24nt),
+  all = unlist(all),
+  RISC = unlist(RISC),
+  percent = unlist(percent),
+  stringsAsFactors = FALSE)
+
+rownames(df) <- NULL
+
+df <- reorder_samples(df)
+
+ggplot(df, aes(x=tissue, y=percent)) + 
+  stat_summary(fun.y=mean, geom="bar", position="dodge") + 
+  scale_y_continuous(labels=scales::percent) + 
+  theme_light() + 
+  ggtitle("% of 24-nt sRNAs in RISC") +
+  ylab("% of sRNAs in RISC") + 
+  xlab("") +
+  theme(axis.text.x = element_text(color="black"), 
+    axis.text.y = element_text(color="black"),
+    axis.ticks = element_line(color = "black")) + 
+    theme(plot.title = element_text(hjust = 0.5))
 ```
 
-### Sequence diversity
+![](images/img_9.png)
 
 ``` r
-df_RPM_long <- readRDS("data/df_RPM_long.Rds")
-
-df_RPM_long_sum <- df_RPM_long %>% filter(RPM>0) %>% group_by(size, tissue) %>% 
-  summarize(n_sum=n_distinct(sequence), .groups='drop')
-
-df_RPM_long_sum %>% 
-  ggplot(aes(x = size, y = n_sum, fill = tissue)) +
-  geom_bar(stat = "identity", position=position_dodge()) +
-  theme_bw() +
-  ggtitle("sRNA sequence diversity") +
-  ylab("Number of sRNAs") +
-  xlab("Size in nt") +
-  theme(axis.text.x = element_text(color = "black"), 
-        axis.text.y = element_text(color = "black"), 
-        axis.ticks = element_line(color = "black")) + 
-  theme(plot.title = element_text(hjust = 0.5)) + 
-  scale_y_continuous(labels = scales::comma_format())
+pander::pander(df, big.mark = ",", decimal.mark = ".", round = 2, style='rmarkdown')
 ```
 
-``` r
-df_RPM_long_sum %>% filter(tissue %in% c("pollen","pollentrapr")) %>%
-  ggplot(aes(x = size, y = n_sum, fill = tissue)) +
-  geom_bar(stat = "identity", position=position_dodge()) +
-  theme_bw() +
-  ggtitle("sRNA sequence diversity") +
-  ylab("Number of sRNAs") +
-  xlab("Size in nt") +
-  theme(axis.text.x = element_text(color = "black"), 
-        axis.text.y = element_text(color = "black"), 
-        axis.ticks = element_line(color = "black")) + 
-  theme(plot.title = element_text(hjust = 0.5)) + 
-  scale_y_continuous(labels = scales::comma_format())
-```
-
-## UNITAS
-
-``` bash
-# Rename headers of input fasta file with a running number to avoid issue with UNITAS
-seqkit replace -p .+ -r "seq_{nr}" pollen_TraPR.fa > pollen_TraPR.renamed.fa
-
-# Run Unitas
-perl unitas_1.9.1.pl -input pollen_TraPR.renamed.fa \
-    -refseq maizeTE02052020_renamed.fa -species Zea_mays
-```
-
-### R plotting
-
-#### Integrate output UNITAS into a R dataframe
-
-``` r
-df_RPM_long <- readRDS("data/df_RPM_long_with_trapr.Rds")
-
-df_RPM_long_pollen <- df_RPM_long %>% filter(tissue=="pollentrapr")
-
-# Fasta output of UNITAS
-df_rRFs <- fasta_to_df("data/unitas/unitas_ouput_pollen_trapr/fasta/unitas.rRNA.fas")
-df_PC_genes <- fasta_to_df("data/unitas/unitas_ouput_pollen_trapr/fasta/unitas.protein_coding.fas")
-df_TEs_unitas <- fasta_to_df("data/unitas/unitas_ouput_pollen_trapr/fasta/unitas.TE.fas")
-df_tRFs_unitas <- fasta_to_df("data/unitas/unitas_ouput_pollen_trapr/fasta/unitas.tRNA.fas")
-
-df_RPM_long_unitas <- df_RPM_long_pollen %>%
-  mutate(category = ifelse((sequence %in% df_tRFs_unitas$sequence),
-    "tRNA", ifelse((sequence %in% df_rRFs$sequence), "rRNA",
-      ifelse((sequence %in% df_PC_genes$sequence), "PC_genes",
-        ifelse((sequence %in% df_TEs_unitas$sequence), "TEs", "others")
-      )
-    )
-  ))
-
-df_RPM_long_unitas$category <- as.factor(df_RPM_long_unitas$category)
-```
-
-#### Sequence diversity per category
-
-``` r
-df_RPM_long_unitas_sum <- df_RPM_long_unitas %>% filter(RPM>0) %>% group_by(category, tissue) %>% summarize(n_sum=n_distinct(sequence), .groups='drop')
-
-col <-c("#7b3294","#c2a5cf","#a6dba0","#008837","gray")
-
-# Order categories
-df_RPM_long_unitas_sum$category <- 
-  factor(df_RPM_long_unitas_sum$category, levels = c("rRNA", "tRNA", "PC_genes", "TEs", "others"))
-
-ggplot(df_RPM_long_unitas_sum, aes(x = tissue, y=n_sum, fill=category)) + 
-  geom_bar(stat = "identity") +
-  theme_bw() + 
-  scale_fill_manual(values=col) +
-  ylab("Number of sRNAs") + 
-  xlab("") + 
-  ggtitle("sRNA sequence diversity") + 
-  theme(plot.title = element_text(hjust = 0.5))  + 
-  theme(axis.text.x = element_text(color="black"),
-        axis.text.y = element_text(color="black"),
-        axis.ticks = element_line(color = "black")) + 
-  scale_y_continuous(labels = scales::comma_format()) 
-```
-
-#### Expression per category
-
-``` r
-df_RPM_long_unitas_sum <- df_RPM_long_unitas %>% group_by(category, sample, tissue) %>% summarize(RPM_sum=sum(RPM), .groups='drop')
-
-df_RPM_long_unitas_mean  <- df_RPM_long_unitas_sum %>% group_by(category, tissue) %>% 
-  summarize(RPM_mean=sum(RPM_sum)/n(), nb_sequence=n(), sd=sd(RPM_sum), .groups='drop')
-
-# Order categories
-
-col <-c("#7b3294","#c2a5cf","#a6dba0","#008837","gray")
-
-# Order categories
-df_RPM_long_unitas_mean$category <- 
-  factor(df_RPM_long_unitas_mean$category, levels = c("rRNA", "tRNA", "PC_genes", "TEs", "others"))
-
-
-ggplot(df_RPM_long_unitas_mean, aes(x = tissue, y=RPM_mean, fill=category)) + 
-  geom_bar(stat = "identity") +
-  theme_bw() + 
-  scale_fill_manual(values=col) +
-  ylab("RPM") + 
-  xlab("") + 
-  ggtitle("sRNA expression per category") + 
-  theme(plot.title = element_text(hjust = 0.5))  + 
-  theme(axis.text.x = element_text(color="black"),
-        axis.text.y = element_text(color="black"),
-        axis.ticks = element_line(color = "black")) + 
-  scale_y_continuous(labels = scales::comma_format())
-```
-
-## Check for miRNAs
-
-``` r
-all_sRNAs_18_37nt <- read.table("data/all_sRNAs_18_37nt_with_trapr.txt", quote="\"", comment.char="")
-
-df_miRNA <- fasta_to_df("data/mature_zma_U_to_T.fa")
-
-sum(all_sRNAs_18_37nt$V1 %in% df_miRNA$sequence)
-# 55
-
-df_miRNA_pollen <- df_miRNA %>% filter(sequence %in% all_sRNAs_18_37nt$V1)
-
-# Unique seq
-length(unique(df_miRNA_pollen$sequence))
-# 55
-```
-
-``` r
-df_RPM_long <- readRDS("data/df_RPM_long_with_trapr.Rds")
-
-
-df_miRNA$size <- nchar(df_miRNA$sequence)
-
-df_miRNA$miR_family <- sub(".*(miR[0-9]+)[a-z]?.*", "\\1", df_miRNA$id)
-
-# Keep only one entry by sequence
-df_miRNA_RPM_annotated <- merge(df_RPM_long, df_miRNA, by="sequence")
-
-df_miRNA_RPM_annotated$miR_family <- sub(".*(miR[0-9]+)[a-z]?.*", "\\1", df_miRNA_RPM_annotated$id)
-#df_miRNA_RPM_annotated$miR_family <- str_extract(df_miRNA_RPM_annotated$id, "miR[0-9]+")
-
-df_miRNA_RPM_annotated_dup_removed <- df_miRNA_RPM_annotated %>% dplyr::select(sequence, RPM, sample, tissue, miR_family) %>% unique()
-
-df_miRNA_unique <- df_miRNA_RPM_annotated_dup_removed %>% select(sequence) %>% unique()
-# 55 miRNAs identified
-
-#make_fasta(vector_sequence = as.vector(df_miRNA_unique$sequence), path_output = "data/annotated_sRNAs/miRNA.fa")
-
-df1 <- df_miRNA_RPM_annotated_dup_removed %>% group_by(miR_family, sample, tissue) %>% summarize(RPM_sum=sum(RPM), .groups='drop')
-
-df2  <- df1 %>% group_by(miR_family, tissue) %>% 
-  summarize(RPM_mean=sum(RPM_sum)/n(), nb_sequence=n(), sd=sd(RPM_sum), .groups='drop')
-
-# Create family by splitting miRNA name
-df_miRNA_RPM_annotated_high <- df_miRNA_RPM_annotated %>% filter(RPM>150)
-
-
-# Keep famililes with miRNA with RPM > 10
-list_family_to_keep <- unlist(as.vector(df2 %>% filter(RPM_mean > 10) %>% select(miR_family) %>% unique()))
-
-
-df_miRNA_RPM_annotated_high %>% filter(miR_family %in% list_family_to_keep) %>% 
-ggplot(aes(x = tissue, y = RPM_mean, fill = miR_family)) +
-  geom_bar(stat = "identity", position=position_dodge()) +
-  geom_errorbar(aes(ymin = RPM_mean - sd, ymax = RPM_mean + sd),
-    width = .5,
-    position = position_dodge(.9)) +
-  theme_bw() +
-  ylab("RPM") +
-  ggtitle("miRNA abundance") + 
-   theme(axis.text.x = element_text(color = "black"), 
-        axis.text.y = element_text(color = "black"), 
-        axis.ticks = element_line(color = "black")) + 
-  theme(plot.title = element_text(hjust = 0.5)) + 
-  scale_y_continuous(labels = scales::comma_format())
-```
-
-## Intersect with Trizol data
-
-``` r
-# Get sRNAs present in TraPR pollen sample
-df_RPM_long <- readRDS("data/df_RPM_long_with_trapr.Rds")
-
-seq_pollen_trapr <- df_RPM_long %>% filter(tissue=="pollentrapr") %>% filter(RPM>0) %>% pull(sequence) %>% as.character()
-
-# 2,998,719 sequences
-
-saveRDS(seq_pollen_trapr, "data/seq_pollen_trapr.Rds")
-
-# Remove the fragments
-
-df_rRFs <- fasta_to_df("data/unitas/unitas_ouput_pollen_trapr/fasta/unitas.rRNA.fas")
-df_tRFs_unitas <- fasta_to_df("data/unitas/unitas_ouput_pollen_trapr/fasta/unitas.tRNA.fas")
-
-seq_fragment <- unique(c(df_rRFs$sequence,df_tRFs_unitas$sequence))
-
-seq_pollen_trapr <- readRDS("data/seq_pollen_trapr.Rds")
-# 60192
-
-seq_pollen_trapr_wo_tRF_rRF <- setdiff(seq_pollen_trapr, seq_fragment)
-# 2,938,527
-
-# 2998719-2938527 = 60192
-
-saveRDS(seq_pollen_trapr_wo_tRF_rRF, "data/seq_pollen_trapr_wo_tRF_rRF.Rds")
-```
-
-Intersect
-
-``` r
-list_unique_sRNAs <- readRDS("data/list_unique_sRNAs_18_37nt_wo_rRFs_tRFs.Rds")
-
-for (i in c("F5","F6","F7","F8","F9","SC","pollen")){
-  print(i)
-  overlap <- newGeneOverlap(list_unique_sRNAs[[i]], seq_pollen_trapr_wo_tRF_rRF, 6e6)
-  print(overlap)
-}
-```
-
-``` r
-list_overlapping <- list()
-
-for (i in c("F5","F6","F7","F8","F9","SC","pollen")){
-  list_overlapping[[i]] <- intersect(list_unique_sRNAs[[i]], seq_pollen_trapr_wo_tRF_rRF)
-}
-
-# Size distribution in each intersect
-
-lapply(list_overlapping, function(x) hist(nchar(x)))
-```
-
-Compare to distri global
-
-``` r
-lapply(list_unique_sRNAs, function(x) hist(nchar(x)))
-```
-
-### Nucleotide composition
-
-Check nucleotide composition for intersect vs all
-
-``` r
-plot_nucleotide_composition(list_unique_sRNAs$pollen[nchar(list_unique_sRNAs$pollen)==24])
-```
-
-``` r
-plot_nucleotide_composition(seq_pollen_trapr_wo_tRF_rRF[nchar(seq_pollen_trapr_wo_tRF_rRF)==24])
-```
-
-``` r
-hist(nchar(seq_pollen_trapr_wo_tRF_rRF))
-```
-
-``` r
-hist(nchar(list_unique_sRNAs$pollen))
-```
-
-``` r
-plot_nucleotide_composition(list_unique_sRNAs$F5[nchar(list_unique_sRNAs$F5)==24])
-
-
-plot_nucleotide_composition(list_overlapping$F5[nchar(list_overlapping$F5)==24])
-
-
-
-plot_nucleotide_composition(list_unique_sRNAs$pollen[nchar(list_unique_sRNAs$pollen)==24])
-
-
-plot_nucleotide_composition(list_overlapping$pollen[nchar(list_overlapping$pollen)==24])
-
-
-plot_nucleotide_composition(list_unique_sRNAs$SC[nchar(list_unique_sRNAs$SC)==24])
-
-
-plot_nucleotide_composition(list_overlapping$SC[nchar(list_overlapping$SC)==24])
-```
-
-``` r
-for (i in c("F5","F6","F7","F8","F9","SC","pollen")){
-  print(plot_nucleotide_composition(list_overlapping[[i]][nchar(list_overlapping[[i]])==24], title = i))
-}
-```
-
-``` r
-for (i in c("F5","F6","F7","F8","F9","SC","pollen")){
-  print(plot_nucleotide_composition(list_unique_sRNAs[[i]][nchar(list_unique_sRNAs[[i]])==24], title = i))
-}
-```
-
-``` r
-for (i in c("F5","F6","F7","F8","F9","SC","pollen")){
-  print(plot_nucleotide_composition(list_overlapping[[i]][nchar(list_overlapping[[i]])==21], title = i))
-}
-```
-
-``` r
-for (i in c("F5","F6","F7","F8","F9","SC","pollen")){
-  print(plot_nucleotide_composition(list_unique_sRNAs[[i]][nchar(list_unique_sRNAs[[i]])==21], title = i))
-}
-```
-
-``` r
-for (i in c("F5","F6","F7","F8","F9","SC","pollen")){
-  print(plot_nucleotide_composition(list_overlapping[[i]][nchar(list_overlapping[[i]])==23], title = i))
-}
-```
-
-``` r
-for (i in c("F5","F6","F7","F8","F9","SC","pollen")){
-  print(plot_nucleotide_composition(list_unique_sRNAs[[i]][nchar(list_unique_sRNAs[[i]])==23], title = i))
-}
-```
-
-1.  
-
-## Notes
+| tissue |   all   |  RISC   | percent |
+|:------:|:-------:|:-------:|:-------:|
+| pollen | 750,438 | 107,545 |  0.14   |
+|   SC   | 43,985  |  8,895  |   0.2   |
+|   F5   | 365,916 | 56,928  |  0.16   |
+|   F6   | 133,296 | 23,145  |  0.17   |
+|   F7   | 83,836  | 13,206  |  0.16   |
+|   F8   | 57,718  |  9,113  |  0.16   |
+|   F9   | 27,064  |  4,596  |  0.17   |
+
+# Notes
 
 I did not upload all files mentioned in this script on GitHub due to the
 space restrictions. However, all these files can be generated starting
 from the raw fastq files available on NCBI and the maize annotations
 files available on [maizeGDB](https://www.maizegdb.org/).
 
-## Authors
+# Authors
 
 - **Johan Zicola** - *Initial work* -
   [johanzi](https://github.com/johanzi)
 
-## License
+# License
 
 This project is licensed under the MIT License - see the
 [LICENSE](LICENSE) file for details.

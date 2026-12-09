@@ -3,14 +3,14 @@ title: "Argonaute-containing Vesicles Shuttle Small RNAs in Zea mays pollen"
 author: "Johan Zicola"
 date: "`r format(Sys.time())`"
 output:
-  html_notebook:
+  github_document:
     toc: true
   html_document:
     toc: true
     df_print: paged
   pdf_document:
     toc: true
-  github_document:
+  html_notebook:
     toc: true
 documentclass: article
 classoption: a4paper
@@ -802,10 +802,6 @@ saveRDS(samples, "data/list_unique_sRNAs_at_least_1_rep.Rds")
 
 ```
 
-
-
-
-
 ### List unique sRNAs expressed in all replicates
 
 ```{r}
@@ -838,6 +834,20 @@ saveRDS(samples, "data/list_unique_sRNAs_all_3_rep.Rds")
 ### PCA small RNA expression (Fig. 4A)
 
 ```{r}
+
+cts <- readRDS("data/cts.Rds")
+
+# Upload the coldata file
+coldata <- read.table("data/coldata.txt", header=T)
+
+# Convert the variables into factors
+col_names <- names(coldata)
+coldata[,col_names] <- lapply(coldata[,col_names] , factor)
+
+### Check that sample names match in both files
+all(colnames(cts) == coldata$sample)
+
+
 # Create a DESeqDataSet object
 dds <- DESeqDataSetFromMatrix(countData = cts,
                               colData = coldata,
@@ -872,7 +882,7 @@ p + geom_point(size = 3)
 
 ```
 
-![](images/PCA_sRNA.png)
+![](images/img_8.png)
 
 ### Vesicle fractions only  (Fig. 4B)
 
@@ -1505,7 +1515,7 @@ cat header.csv merged_dataset.mapped_v2.csv > cts_mapped_v2_with_header.txt
 #### All templated
 
 ```{r}
-cts <- read.table("data/cts_mapped_v0_with_header.txt", header=TRUE, row.names=1, check.names = FALSE)
+cts <- readRDS("data/cts.Rds")
 
 # Retrieve sRNAs expressed in each sample
 F5 <- rownames(cts[, 1:3][rowSums(cts[, 1:3]) > 0, ])
@@ -3041,7 +3051,7 @@ ggplot(aes(x = tissue, y = RPM_mean, fill = miR_family)) +
 
 ```
 
-![](images/RPM_miRNA_family.png)
+![](images/img_10.png)
 
 Get a summary of RPM per tissue and miRNA
 
@@ -10773,7 +10783,7 @@ plot_sequence_end_frequency_summary(list(A_templated=pollen_TraPR_templated$V1, 
 Get the percentage of reads found in TraPR for each vesicle fractions
 
 ```{r}
-cts <- read.table("data/cts_mapped_v0_with_header.txt", header=TRUE, row.names=1, check.names = FALSE)
+cts <- readRDS("data/cts.Rds")
 
 pollen_TraPR_templated <- read.table("data/trapr_data/pollen_TraPR.v0.txt", quote="\"", comment.char="")
 
@@ -10879,7 +10889,8 @@ ggplot(df, aes(x=tissue, y=percent)) +
 
 ```
 
-![](images/img_6.png)
+![](images/img_9.png)
+
 
 ```{r}
 pander::pander(df, big.mark = ",", decimal.mark = ".", round = 2, style='rmarkdown')
